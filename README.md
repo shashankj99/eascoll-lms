@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Eastern College of Engineering Library
 
-## Getting Started
+This private library workspace opens at sign-in or the authenticated workspace. Accounts are provisioned from the server console.
 
-First, run the development server:
+## Local setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use a supported Node.js LTS release with SQLite 3.51.3 or newer. The app uses Node's built-in SQLite driver. Install dependencies with npm.
+
+```sh
+npm ci
+openssl rand -base64 48
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Create `.env.local` with the settings below. Replace the example secret with the generated value and keep it stable between restarts.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```dotenv
+BETTER_AUTH_URL=http://localhost:3000
+BETTER_AUTH_SECRET=replace-with-the-generated-secret
+# Optional. The default is .data/library.sqlite.
+# SQLITE_PATH=/absolute/path/to/library.sqlite
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm run db:migrate
+npm run accounts -- create admin@example.edu application_admin "Library Administrator"
+npm run dev -- --hostname 127.0.0.1
+```
 
-## Learn More
+The account command prompts for a password. Open [localhost:3000](http://localhost:3000), sign in, and complete authenticator setup for either administrator role. Store the recovery codes securely. For local HTTP, open the exact origin configured in `BETTER_AUTH_URL`.
 
-To learn more about Next.js, take a look at the following resources:
+Valid roles are `application_admin`, `library_admin`, `teacher`, and `student`. Use `npm run accounts -- set-role <email> <role>` to change a role and `npm run accounts -- disable <email>` to deactivate an account. Both commands revoke existing sessions.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Keep the SQLite database on persistent local storage outside the web root. Run the migration with the runtime configuration before starting the service. Deploy behind an HTTPS reverse proxy with the Next.js origin bound to a private interface. Set `BETTER_AUTH_URL` to the exact HTTPS origin. The proxy must overwrite `X-Real-IP` with the trusted client address for authentication rate limiting. Keep the proxy and origin pointed at the same host name for sign-in.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Run `npm run lint` and `npm run build` before deployment. See [AGENTS.md](AGENTS.md) for the project context.
