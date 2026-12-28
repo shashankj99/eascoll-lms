@@ -9,19 +9,19 @@ export type Role = keyof typeof roleLabels;
 
 const rolePermissions = {
   application_admin: ["admin:access"],
-  library_admin: ["library:manage"],
-  teacher: ["loans:own"],
-  student: ["loans:own"],
+  library_admin: ["library:manage", "catalog:read"],
+  teacher: ["loans:own", "catalog:read"],
+  student: ["loans:own", "catalog:read"],
 } as const;
 
-type Permission = (typeof rolePermissions)[Role][number];
+export type Permission = (typeof rolePermissions)[Role][number];
 
 export function isRole(role: unknown): role is Role {
   return typeof role === "string" && Object.hasOwn(roleLabels, role);
 }
 
 export function hasPermission(role: Role, permission: Permission) {
-  return rolePermissions[role].some((granted) => granted === permission);
+  return role === "application_admin" || rolePermissions[role].some((granted) => granted === permission);
 }
 
 export function requiresMfa(role: Role) {
@@ -31,5 +31,6 @@ export function requiresMfa(role: Role) {
 export const workspaceSections = {
   administration: { label: "Administration", permission: "admin:access" },
   library: { label: "Library operations", permission: "library:manage" },
+  catalog: { label: "Catalog", permission: "catalog:read" },
   loans: { label: "My loans", permission: "loans:own" },
 } as const satisfies Record<string, { label: string; permission: Permission }>;

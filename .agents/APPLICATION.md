@@ -6,7 +6,7 @@ Eastern College of Engineering uses this private, single-college library managem
 
 | Role | Default scope |
 | --- | --- |
-| Application Admin | Provision and deactivate staff accounts, assign roles and grants, administer college-wide configuration, review audit activity and operational status. Library operations require an explicit library grant. |
+| Application Admin | Has every application permission, including account provisioning, role and grant administration, college-wide configuration, audit review, and library operations. |
 | Library Admin | Manage catalog, accessions, departments, member records, circulation, holds, fines, notices, library policies, and authorized reports. Cannot assign Application Admin privileges. |
 | Teacher | Browse the shared catalog and see own loans, holds, and fines. Place holds and request renewals where policy permits. |
 | Student | Same self-service scope as Teacher, with separately configurable loan, renewal, reservation, and fine policies. |

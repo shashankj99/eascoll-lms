@@ -1,10 +1,10 @@
 import "server-only";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { createAuth, idleLimitMs, sessionLimitSeconds } from "./auth-config";
 import { openDatabase } from "./database";
-import { isRole, requiresMfa } from "./permissions";
+import { hasPermission, isRole, requiresMfa, type Permission } from "./permissions";
 
 let services: ReturnType<typeof initialize>;
 
@@ -63,5 +63,11 @@ export const getViewer = cache(async () => readViewer(await headers()));
 export async function requireViewer() {
   const viewer = await getViewer();
   if (!viewer || viewer.mfaRequired) redirect("/sign-in");
+  return viewer;
+}
+
+export async function requirePermission(permission: Permission) {
+  const viewer = await requireViewer();
+  if (!hasPermission(viewer.role, permission)) notFound();
   return viewer;
 }

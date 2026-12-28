@@ -35,3 +35,9 @@ Valid roles are `application_admin`, `library_admin`, `teacher`, and `student`. 
 Keep the SQLite database on persistent local storage outside the web root. Run the migration with the runtime configuration before starting the service. Deploy behind an HTTPS reverse proxy with the Next.js origin bound to a private interface. Set `BETTER_AUTH_URL` to the exact HTTPS origin. The proxy must overwrite `X-Real-IP` with the trusted client address for authentication rate limiting. Keep the proxy and origin pointed at the same host name for sign-in.
 
 Run `npm run lint` and `npm run build` before deployment. See [AGENTS.md](AGENTS.md) for the project context.
+
+## Catalog and intake
+
+Run `npm run db:migrate` after updating the app. Sign in as a Library Admin to add departments, then open **Catalog → Add book**. Enter a publisher ISBN manually or scan its barcode over HTTPS or localhost. Each copy needs its own accession number and shelf. For a book already in the catalog, use **Add copies** on its search result.
+
+To enable metadata suggestions for ISBNs outside the local catalog, set `GOOGLE_BOOKS_API_KEY` to a server-side key with access to the Google Books API. Without a key, local ISBN lookup and manual intake are available.
