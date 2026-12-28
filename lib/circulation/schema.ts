@@ -94,6 +94,34 @@ export function migrateCirculation(db: DatabaseSync) {
         ON circulation_loan(due_on, id) WHERE returned_at IS NULL;
       CREATE INDEX IF NOT EXISTS circulation_assessed_fines
         ON circulation_loan(returned_at DESC, id DESC) WHERE fine_assessed_minor > 0;
+      CREATE TABLE IF NOT EXISTS circulation_fine_entry (
+        id INTEGER PRIMARY KEY,
+        loan_id INTEGER NOT NULL REFERENCES circulation_loan(id),
+        request_id TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL CHECK (kind IN ('payment', 'waiver')),
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+        reason TEXT,
+        recorded_by TEXT NOT NULL REFERENCES user(id),
+        recorded_at INTEGER NOT NULL,
+        CHECK (
+          (kind = 'payment' AND reason IS NULL) OR
+          (kind = 'waiver' AND reason IS NOT NULL AND length(trim(reason)) BETWEEN 1 AND 500)
+        )
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS circulation_fine_entry_loan
+        ON circulation_fine_entry(loan_id, id DESC);
+      CREATE VIEW IF NOT EXISTS circulation_fine_balance AS
+        SELECT loan_id, borrower_id, assessed_minor, paid_minor, waived_minor,
+          assessed_minor - paid_minor - waived_minor AS remaining_minor
+        FROM (
+          SELECT l.id AS loan_id, l.borrower_id, l.fine_assessed_minor AS assessed_minor,
+            COALESCE((SELECT SUM(amount_minor) FROM circulation_fine_entry
+              WHERE loan_id = l.id AND kind = 'payment'), 0) AS paid_minor,
+            COALESCE((SELECT SUM(amount_minor) FROM circulation_fine_entry
+              WHERE loan_id = l.id AND kind = 'waiver'), 0) AS waived_minor
+          FROM circulation_loan l
+          WHERE l.returned_at IS NOT NULL AND l.fine_assessed_minor > 0
+        );
     `);
     db.exec("COMMIT");
   } catch (error) {

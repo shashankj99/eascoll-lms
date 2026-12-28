@@ -169,17 +169,20 @@ export function returnCopy(actorId: string, accession: string, loanId: number, r
 type MemberLoan = {
   id: number; title: string; accession: string; due_on: string; returned_at: number | null;
   fine_assessed_minor: number | null; grace_days: number; daily_fine_minor: number;
+  remaining_minor: number;
 };
 
 export function memberLoans(memberId: string, closed: boolean) {
   const { database } = getAuthServices();
   return database.prepare(`
     SELECT l.id, e.title, c.accession, l.due_on, l.returned_at, l.fine_assessed_minor,
-      COALESCE(p.grace_days, 0) AS grace_days, COALESCE(p.daily_fine_minor, 0) AS daily_fine_minor
+      COALESCE(p.grace_days, 0) AS grace_days, COALESCE(p.daily_fine_minor, 0) AS daily_fine_minor,
+      COALESCE(b.remaining_minor, 0) AS remaining_minor
     FROM circulation_member m JOIN circulation_loan l ON l.borrower_id = m.id
     JOIN catalog_copy c ON c.id = l.copy_id
     JOIN catalog_edition e ON e.id = c.edition_id
     LEFT JOIN circulation_policy p ON p.id = l.policy_id
+    LEFT JOIN circulation_fine_balance b ON b.loan_id = l.id
     WHERE m.user_id = ? AND (l.returned_at IS NOT NULL) = ?
     ORDER BY l.checked_out_at DESC, l.id DESC
     LIMIT 51
@@ -195,10 +198,11 @@ export function fineLoans(today: string, assessed: boolean, offset: number) {
   return database.prepare(`
     SELECT l.id, e.title, c.accession, m.name AS borrower, m.member_number, l.due_on, l.returned_at,
       l.fine_assessed_minor, COALESCE(p.grace_days, 0) AS grace_days,
-      COALESCE(p.daily_fine_minor, 0) AS daily_fine_minor
+      COALESCE(p.daily_fine_minor, 0) AS daily_fine_minor, COALESCE(b.remaining_minor, 0) AS remaining_minor
     FROM circulation_loan l JOIN circulation_member m ON m.id = l.borrower_id
     JOIN catalog_copy c ON c.id = l.copy_id JOIN catalog_edition e ON e.id = c.edition_id
     LEFT JOIN circulation_policy p ON p.id = l.policy_id
+    LEFT JOIN circulation_fine_balance b ON b.loan_id = l.id
     WHERE ${filter} ORDER BY ${order} LIMIT 26 OFFSET ?
   `).all(...(assessed ? [] : [today]), offset) as FineLoan[];
 }

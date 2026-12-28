@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { currentCollegeDate } from "@/lib/circulation/date";
+import { borrowerFineBalance } from "@/lib/circulation/fine-store";
 import { calculateFine, formatFine } from "@/lib/circulation/policy";
 import { memberLoans } from "@/lib/circulation/store";
 import { requirePermission } from "@/lib/session";
@@ -24,6 +25,7 @@ function LoanList({ loans, closed, today }: { loans: ReturnType<typeof memberLoa
                 <div className="member-loan-terms">
                   <span>Due <time dateTime={loan.due_on}>{loan.due_on}</time></span>
                   {fine > 0 && <span className="member-fine">{closed ? "Assessed fine " : "Accrued fine "}{formatFine(fine)}</span>}
+                  {closed && fine > 0 && <span>Remaining {formatFine(loan.remaining_minor)}</span>}
                 </div>
               </li>
             );
@@ -41,6 +43,10 @@ async function LoansContent() {
   return (
     <WorkspaceShell viewer={viewer} active="loans">
       <h1>My loans</h1>
+      <section className="card" aria-labelledby="fine-balance-heading">
+        <h2 id="fine-balance-heading">Remaining fine balance</h2>
+        <p className="member-fine">{formatFine(borrowerFineBalance(viewer.id))}</p>
+      </section>
       <LoanList loans={memberLoans(viewer.id, false)} closed={false} today={today} />
       <LoanList loans={memberLoans(viewer.id, true)} closed today={today} />
     </WorkspaceShell>

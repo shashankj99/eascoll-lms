@@ -53,3 +53,9 @@ Open **Loan settings** to set the loan period, grace days, and daily fine in NPR
 Loan dates and fines follow the Asia/Kathmandu calendar. The fine is the daily rate multiplied by the number of calendar days past the due date after subtracting grace days. A return records the final fine. Staff can review open overdues and assessed fines under **Overdue fines**. Members can see their own fines and loan history under **My loans**.
 
 Run the calculation tests with `node --test tests/loan-policy.test.mts`.
+
+## Fine payments and waivers
+
+Run `npm run db:migrate` after updating the app. In **Overdue fines → Assessed fines**, open a fine to record a payment received by the library or waive its remaining balance. Payments can cover part or all of the balance. Waivers require a reason. The history records the amount, staff member, and time of each entry.
+
+**My loans** shows the borrower's total remaining assessed balance and the amount remaining on each recent fine. Payable balances reflect recorded payments and waivers.

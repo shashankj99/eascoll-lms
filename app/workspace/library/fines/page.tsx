@@ -47,7 +47,14 @@ async function FinesContent({ searchParams }: PageProps<"/workspace/library/fine
                   <div><span>Due <time dateTime={row.due_on}>{row.due_on}</time></span>
                     <span>{assessed ? "Returned " + asOf : fine.overdueDays + " day" + (fine.overdueDays === 1 ? "" : "s") + " overdue"}</span></div>
                   <div><strong>{formatFine(assessed ? row.fine_assessed_minor ?? 0 : fine.fineMinor)}</strong>
-                    <span>{fine.chargeableDays} chargeable day{fine.chargeableDays === 1 ? "" : "s"}</span></div>
+                    {assessed ? (
+                      <>
+                        <span>Remaining {formatFine(row.remaining_minor)}</span>
+                        <Link className="catalog-link" prefetch={false} href={overdueFinesPath + "/" + row.id}
+                          aria-label={"View fine for " + row.accession}>View fine</Link>
+                      </>
+                    ) : <span>{fine.chargeableDays} chargeable day{fine.chargeableDays === 1 ? "" : "s"}</span>}
+                  </div>
                 </li>
               );
             })}

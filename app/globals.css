@@ -307,3 +307,23 @@ a { color: inherit; }
 @media (max-width: 767px) {
   .policy-group, .fine-loan-list li { grid-template-columns: 1fr; }
 }
+
+.fine-entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
+.field textarea {
+  width: 100%;
+  min-height: 5rem;
+  resize: vertical;
+  padding: .625rem .875rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: 450 1rem/1.5 var(--font-body);
+}
+.fine-history-list li { grid-template-columns: minmax(8rem, 1fr) minmax(10rem, 1fr) minmax(0, 2fr); }
+.fine-history-list li > div { display: grid; }
+.fine-history-list p { white-space: pre-wrap; }
+
+@media (max-width: 767px) {
+  .fine-entry-grid, .fine-history-list li { grid-template-columns: 1fr; }
+}
