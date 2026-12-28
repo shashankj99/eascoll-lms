@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { catalogPath } from "@/lib/catalog/types";
 import { loanSettingsPath, overdueFinesPath } from "@/lib/circulation/policy";
+import { staffRequestsPath } from "@/lib/circulation/request-types";
 import { circulationPath } from "@/lib/circulation/types";
 import { requirePermission } from "@/lib/session";
 import { WorkspaceShell } from "../shell";
@@ -19,6 +20,7 @@ async function LibraryContent({ searchParams }: PageProps<"/workspace/library">)
       <header className="catalog-heading">
         <h1>Library operations</h1>
         <div className="catalog-actions">
+          <Link prefetch={false} href={staffRequestsPath} className="button button-secondary">Requests</Link>
           <Link prefetch={false} href={circulationPath + "/members"} className="button button-secondary">Borrowers</Link>
           <Link prefetch={false} href={loanSettingsPath} className="button button-secondary">Loan settings</Link>
           <Link prefetch={false} href={overdueFinesPath} className="button button-secondary">Overdue fines</Link>

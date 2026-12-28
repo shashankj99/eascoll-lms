@@ -59,3 +59,11 @@ Run the calculation tests with `node --test tests/loan-policy.test.mts`.
 Run `npm run db:migrate` after updating the app. In **Overdue fines → Assessed fines**, open a fine to record a payment received by the library or waive its remaining balance. Payments can cover part or all of the balance. Waivers require a reason. The history records the amount, staff member, and time of each entry.
 
 **My loans** shows the borrower's total remaining assessed balance and the amount remaining on each recent fine. Payable balances reflect recorded payments and waivers.
+
+## Renewals and holds
+
+Run `npm run db:migrate` after updating the app. Teachers and students with linked borrower records can request a renewal in **My loans** or place an edition hold in **Catalog**. **My requests** shows decisions, pickup deadlines, and active cancellations.
+
+Library Admins manage both queues in **Library operations → Requests**. Approving a renewal extends the original due date by the loan period snapshotted at checkout. Older loans without a policy snapshot use the current period for their borrower type. A loan can be renewed once, while current, and only when another borrower has no active hold on the edition.
+
+Holds are processed oldest first per edition. Marking a hold ready assigns the first available copy by accession and reserves it through the third following Kathmandu calendar day. Checkout of that copy to the intended borrower completes the hold. A canceled or expired hold releases its copy.

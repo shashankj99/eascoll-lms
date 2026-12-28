@@ -1,12 +1,14 @@
 import "server-only";
 import { getAuthServices } from "../session";
 import { addCalendarDays, currentCollegeDate } from "./date";
+import { expireHolds, fulfillHold, holdForCheckout } from "./holds";
 import { calculateFine } from "./policy";
 import { currentLoanPolicy } from "./policy-store";
+import { closeRenewalForReturn } from "./renewals";
 import { CirculationConflict, transact } from "./transaction";
 import type { Mode, LookupOption, Preview, MemberRole } from "./types";
 
-type CopyRow = { id: number; accession: string; title: string; shelf: string; state: string };
+type CopyRow = { id: number; edition_id: number; accession: string; title: string; shelf: string; state: string };
 type BorrowerRow = { id: string; member_number: string; name: string; role: MemberRole };
 type LoanRow = {
   id: number;
@@ -19,7 +21,7 @@ type LoanRow = {
 
 function findCopy(accession: string) {
   const copy = getAuthServices().database.prepare(`
-    SELECT c.id, c.accession, c.shelf, c.state, e.title
+    SELECT c.id, c.edition_id, c.accession, c.shelf, c.state, e.title
     FROM catalog_copy c JOIN catalog_edition e ON e.id = c.edition_id
     WHERE c.accession = ?
   `).get(accession) as CopyRow | undefined;
@@ -47,7 +49,10 @@ export function checkoutPreview(accession: string, memberNumber: string, request
   const copy = findCopy(accession);
   checkAvailable(copy);
   const borrower = eligibleBorrower(memberNumber);
-  const policy = currentLoanPolicy(getAuthServices().database, borrower.role);
+  const { database } = getAuthServices();
+  const today = currentCollegeDate();
+  holdForCheckout(database, copy.edition_id, copy.id, borrower.id, today);
+  const policy = currentLoanPolicy(database, borrower.role);
   return {
     mode: "checkout",
     accession: copy.accession,
@@ -56,7 +61,7 @@ export function checkoutPreview(accession: string, memberNumber: string, request
     borrowerId: borrower.id,
     memberNumber: borrower.member_number,
     borrowerName: borrower.name,
-    dueOn: addCalendarDays(currentCollegeDate(), policy.loanDays),
+    dueOn: addCalendarDays(today, policy.loanDays),
     policy,
     requestId,
   };
@@ -120,8 +125,11 @@ export function checkout(actorId: string, input: CheckoutInput) {
       throw new CirculationConflict("The borrower changed. Review the checkout again.");
     }
     const checkedOutAt = Date.now();
+    const today = currentCollegeDate(checkedOutAt);
+    expireHolds(db, today, checkedOutAt, copy.edition_id);
+    const hold = holdForCheckout(db, copy.edition_id, copy.id, borrower.id, today);
     const policy = currentLoanPolicy(db, borrower.role);
-    const dueOn = addCalendarDays(currentCollegeDate(checkedOutAt), policy.loanDays);
+    const dueOn = addCalendarDays(today, policy.loanDays);
     if (policy.id !== input.policyId || dueOn !== input.dueOn) {
       throw new CirculationConflict("The loan terms changed. Review this checkout again.");
     }
@@ -131,6 +139,7 @@ export function checkout(actorId: string, input: CheckoutInput) {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(input.requestId, copy.id, borrower.id, borrower.role, actorId, checkedOutAt, dueOn, policy.id);
     db.prepare("UPDATE catalog_copy SET state = 'on_loan' WHERE id = ?").run(copy.id);
+    if (hold !== null) fulfillHold(db, hold, actorId, checkedOutAt);
     return { accession: copy.accession, title: copy.title, alreadyRecorded: false };
   });
 }
@@ -162,6 +171,7 @@ export function returnCopy(actorId: string, accession: string, loanId: number, r
     db.prepare("UPDATE circulation_loan SET returned_at = ?, returned_by = ?, fine_assessed_minor = ? WHERE id = ?")
       .run(returnedAt, actorId, fineMinor, loanId);
     db.prepare("UPDATE catalog_copy SET state = 'available' WHERE id = ?").run(copy.id);
+    closeRenewalForReturn(db, loanId, actorId, returnedAt);
     return { accession: copy.accession, title: copy.title, alreadyRecorded: false, fineMinor };
   });
 }
@@ -170,6 +180,7 @@ type MemberLoan = {
   id: number; title: string; accession: string; due_on: string; returned_at: number | null;
   fine_assessed_minor: number | null; grace_days: number; daily_fine_minor: number;
   remaining_minor: number;
+  renewal_status: "pending" | "approved" | null;
 };
 
 export function memberLoans(memberId: string, closed: boolean) {
@@ -177,7 +188,8 @@ export function memberLoans(memberId: string, closed: boolean) {
   return database.prepare(`
     SELECT l.id, e.title, c.accession, l.due_on, l.returned_at, l.fine_assessed_minor,
       COALESCE(p.grace_days, 0) AS grace_days, COALESCE(p.daily_fine_minor, 0) AS daily_fine_minor,
-      COALESCE(b.remaining_minor, 0) AS remaining_minor
+      COALESCE(b.remaining_minor, 0) AS remaining_minor,
+      (SELECT status FROM circulation_renewal WHERE loan_id = l.id AND status IN ('pending', 'approved')) AS renewal_status
     FROM circulation_member m JOIN circulation_loan l ON l.borrower_id = m.id
     JOIN catalog_copy c ON c.id = l.copy_id
     JOIN catalog_edition e ON e.id = c.edition_id
@@ -189,7 +201,7 @@ export function memberLoans(memberId: string, closed: boolean) {
   `).all(memberId, Number(closed)) as MemberLoan[];
 }
 
-type FineLoan = MemberLoan & { borrower: string; member_number: string | null };
+type FineLoan = Omit<MemberLoan, "renewal_status"> & { borrower: string; member_number: string | null };
 
 export function fineLoans(today: string, assessed: boolean, offset: number) {
   const { database } = getAuthServices();

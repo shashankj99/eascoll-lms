@@ -8,6 +8,7 @@ import { saveMember } from "@/lib/circulation/members";
 import { formatFine, overdueFinesPath } from "@/lib/circulation/policy";
 import { checkout, checkoutPreview, returnCopy, returnPreview } from "@/lib/circulation/store";
 import { CirculationConflict } from "@/lib/circulation/transaction";
+import { myRequestsPath, staffRequestsPath } from "@/lib/circulation/request-types";
 import { circulationPath, isMemberNumber, myLoansPath, type CirculationState, type Mode } from "@/lib/circulation/types";
 import { requirePermission } from "@/lib/session";
 
@@ -76,6 +77,8 @@ export async function circulate(mode: Mode, data: FormData): Promise<Circulation
     revalidatePath(catalogPath);
     revalidatePath(myLoansPath);
     revalidatePath(overdueFinesPath);
+    revalidatePath(myRequestsPath);
+    revalidatePath(staffRequestsPath);
     const operation = mode === "checkout" ? "Checkout" : "Return";
     return {
       kind: "saved",

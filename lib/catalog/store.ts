@@ -1,5 +1,6 @@
 import "server-only";
 import { getAuthServices } from "../session";
+import { currentCollegeDate } from "../circulation/date";
 import { normalizeIsbn } from "./isbn";
 import type { BookFields, CopyFields, Department, IntakeEdition } from "./types";
 
@@ -64,14 +65,18 @@ export function listCatalog(query: string, department: number | null, page: numb
       ORDER BY e.title COLLATE NOCASE, e.id LIMIT ? OFFSET ?
     )
     SELECT page.*,
-      (SELECT count(*) FROM catalog_copy WHERE edition_id = page.id AND state = 'available') AS available,
+      MAX(0,
+        (SELECT count(*) FROM catalog_copy WHERE edition_id = page.id AND state = 'available')
+        - (SELECT count(*) FROM circulation_hold WHERE edition_id = page.id
+          AND (status = 'queued' OR (status = 'ready' AND pickup_until >= ?)))
+      ) AS available,
       (SELECT count(*) FROM catalog_copy WHERE edition_id = page.id AND state <> 'withdrawn') AS total,
       (SELECT json_group_array(name) FROM (
         SELECT d.name FROM catalog_edition_department ed JOIN catalog_department d ON d.id = ed.department_id
         WHERE ed.edition_id = page.id ORDER BY d.name COLLATE NOCASE, d.id
       )) AS departments
     FROM page ORDER BY page.title COLLATE NOCASE, page.id
-  `).all(...parameters, pageSize + 1, (page - 1) * pageSize) as CatalogRow[];
+  `).all(...parameters, pageSize + 1, (page - 1) * pageSize, currentCollegeDate()) as CatalogRow[];
 
   return {
     books: rows.slice(0, pageSize).map((row) => ({

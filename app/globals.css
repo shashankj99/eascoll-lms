@@ -327,3 +327,10 @@ a { color: inherit; }
 @media (max-width: 767px) {
   .fine-entry-grid, .fine-history-list li { grid-template-columns: 1fr; }
 }
+
+.request-link { text-decoration: none; }
+.request-controls { display: flex; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
+.request-form { display: grid; gap: .5rem; justify-items: start; }
+.request-controls details { flex: 1 1 15rem; max-width: 28rem; }
+.request-controls summary { min-height: 44px; padding-block: .625rem; color: var(--brand-700); font-weight: 650; }
+.request-card .button-primary { margin-top: 0; }

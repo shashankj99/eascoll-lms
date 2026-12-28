@@ -110,6 +110,51 @@ export function migrateCirculation(db: DatabaseSync) {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS circulation_fine_entry_loan
         ON circulation_fine_entry(loan_id, id DESC);
+      CREATE TABLE IF NOT EXISTS circulation_hold (
+        id INTEGER PRIMARY KEY,
+        edition_id INTEGER NOT NULL REFERENCES catalog_edition(id),
+        borrower_id TEXT NOT NULL REFERENCES circulation_member(id),
+        status TEXT NOT NULL DEFAULT 'queued'
+          CHECK (status IN ('queued', 'ready', 'fulfilled', 'canceled', 'expired')),
+        requested_at INTEGER NOT NULL,
+        copy_id INTEGER REFERENCES catalog_copy(id),
+        ready_at INTEGER,
+        ready_by TEXT REFERENCES user(id),
+        pickup_until TEXT,
+        closed_at INTEGER,
+        closed_by TEXT REFERENCES user(id),
+        close_reason TEXT,
+        CHECK (status NOT IN ('ready', 'fulfilled') OR
+          (copy_id IS NOT NULL AND ready_at IS NOT NULL AND ready_by IS NOT NULL AND pickup_until IS NOT NULL)),
+        CHECK ((closed_at IS NULL) = (status IN ('queued', 'ready')))
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS circulation_one_active_hold
+        ON circulation_hold(edition_id, borrower_id) WHERE status IN ('queued', 'ready');
+      CREATE UNIQUE INDEX IF NOT EXISTS circulation_one_ready_hold_per_copy
+        ON circulation_hold(copy_id) WHERE status = 'ready';
+      CREATE INDEX IF NOT EXISTS circulation_hold_queue ON circulation_hold(edition_id, status, id);
+      CREATE INDEX IF NOT EXISTS circulation_hold_borrower ON circulation_hold(borrower_id, id DESC);
+      CREATE INDEX IF NOT EXISTS circulation_hold_pickup ON circulation_hold(status, pickup_until);
+      CREATE TABLE IF NOT EXISTS circulation_renewal (
+        id INTEGER PRIMARY KEY,
+        loan_id INTEGER NOT NULL REFERENCES circulation_loan(id),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'declined', 'canceled')),
+        previous_due_on TEXT NOT NULL,
+        requested_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        decided_by TEXT REFERENCES user(id),
+        new_due_on TEXT,
+        reason TEXT,
+        CHECK ((status = 'approved') = (new_due_on IS NOT NULL)),
+        CHECK ((status = 'pending') = (decided_at IS NULL)),
+        CHECK (status <> 'declined' OR (reason IS NOT NULL AND length(trim(reason)) > 0))
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS circulation_one_open_renewal
+        ON circulation_renewal(loan_id) WHERE status = 'pending';
+      CREATE UNIQUE INDEX IF NOT EXISTS circulation_one_approved_renewal
+        ON circulation_renewal(loan_id) WHERE status = 'approved';
+      CREATE INDEX IF NOT EXISTS circulation_renewal_queue ON circulation_renewal(status, id);
+      CREATE INDEX IF NOT EXISTS circulation_renewal_history ON circulation_renewal(loan_id, id DESC);
       CREATE VIEW IF NOT EXISTS circulation_fine_balance AS
         SELECT loan_id, borrower_id, assessed_minor, paid_minor, waived_minor,
           assessed_minor - paid_minor - waived_minor AS remaining_minor

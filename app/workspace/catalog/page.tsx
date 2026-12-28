@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { listCatalog, listDepartments, maxCatalogPage } from "@/lib/catalog/store";
 import { catalogPath } from "@/lib/catalog/types";
+import { myRequestsPath } from "@/lib/circulation/request-types";
 import { hasPermission } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 import { WorkspaceShell } from "../shell";
+import { RequestForm } from "../request-form";
 
 export const metadata = { title: "Catalog" };
 
@@ -18,6 +20,7 @@ async function CatalogContent({ searchParams }: PageProps<"/workspace/catalog">)
     ? Math.max(1, Math.min(Number(params.page), maxCatalogPage)) : 1;
   const { books, next } = listCatalog(query, department, page);
   const manager = hasPermission(viewer.role, "library:manage");
+  const borrower = viewer.role === "student" || viewer.role === "teacher";
 
   function pageUrl(number: number) {
     const search = new URLSearchParams();
@@ -37,6 +40,7 @@ async function CatalogContent({ searchParams }: PageProps<"/workspace/catalog">)
             <Link className="button button-primary" prefetch={false} href={catalogPath + "/intake"}>Add book</Link>
           </div>
         )}
+        {borrower && <Link className="button button-secondary request-link" prefetch={false} href={myRequestsPath}>My requests</Link>}
       </div>
       {manager && params.saved === "1" && <p className="catalog-notice" role="status">Intake saved.</p>}
       <form action={catalogPath} className="card catalog-surface catalog-search" key={pageUrl(1)}>
@@ -57,7 +61,7 @@ async function CatalogContent({ searchParams }: PageProps<"/workspace/catalog">)
         <div className="card catalog-surface catalog-results">
           <table className="catalog-table">
             <caption className="catalog-visually-hidden">Catalog search results</caption>
-            <thead><tr><th scope="col">Book</th><th scope="col">Departments</th><th scope="col">Availability</th>{manager && <th scope="col">Actions</th>}</tr></thead>
+            <thead><tr><th scope="col">Book</th><th scope="col">Departments</th><th scope="col">Availability</th>{(manager || borrower) && <th scope="col">Actions</th>}</tr></thead>
             <tbody>{books.map((book) => (
               <tr key={book.id}>
                 <td>
@@ -71,6 +75,7 @@ async function CatalogContent({ searchParams }: PageProps<"/workspace/catalog">)
                   <span className="availability" data-available={book.available > 0}>{book.available} of {book.total} available</span>
                 </td>
                 {manager && <td><Link className="catalog-link" prefetch={false} href={catalogPath + "/intake?edition=" + book.id} aria-label={"Add copies of " + book.title}>Add copies</Link></td>}
+                {borrower && <td>{book.total > 0 && <RequestForm action="hold" id={book.id} label="Request hold" />}</td>}
               </tr>
             ))}</tbody>
           </table>
