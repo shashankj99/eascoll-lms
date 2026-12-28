@@ -3,15 +3,22 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { catalogPath, isAccessionNumber } from "@/lib/catalog/types";
-import { currentCollegeDate, isCalendarDate } from "@/lib/circulation/date";
+import { isCalendarDate } from "@/lib/circulation/date";
 import { saveMember } from "@/lib/circulation/members";
-import { checkout, checkoutPreview, CirculationConflict, returnCopy, returnPreview } from "@/lib/circulation/store";
+import { formatFine, overdueFinesPath } from "@/lib/circulation/policy";
+import { checkout, checkoutPreview, returnCopy, returnPreview } from "@/lib/circulation/store";
+import { CirculationConflict } from "@/lib/circulation/transaction";
 import { circulationPath, isMemberNumber, myLoansPath, type CirculationState, type Mode } from "@/lib/circulation/types";
 import { requirePermission } from "@/lib/session";
 
 function field(data: FormData, key: string) {
   const value = data.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+function positiveId(value: string) {
+  const id = Number(value);
+  return /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(id) ? id : null;
 }
 
 export async function circulate(mode: Mode, data: FormData): Promise<CirculationState> {
@@ -29,25 +36,24 @@ export async function circulate(mode: Mode, data: FormData): Promise<Circulation
   const memberNumber = field(data, "memberNumber");
   try {
     let receipt;
+    let fineMinor = 0;
     if (mode === "checkout") {
-      const dueOn = field(data, "dueOn");
       if (!isMemberNumber(memberNumber)) {
         return { kind: "error", message: "Enter the borrower’s PU registration or staff number." };
       }
-      if (!isCalendarDate(dueOn) || (!confirm && dueOn < currentCollegeDate())) {
-        return { kind: "error", message: "Choose a valid due date of today or later." };
-      }
       if (!confirm) {
-        return { kind: "preview", preview: checkoutPreview(accession, memberNumber, dueOn, randomUUID()) };
+        return { kind: "preview", preview: checkoutPreview(accession, memberNumber, randomUUID()) };
       }
 
       const requestId = field(data, "requestId");
       const borrowerId = field(data, "borrowerId");
+      const dueOn = field(data, "dueOn");
+      const policyId = positiveId(field(data, "policyId"));
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId) ||
-        !borrowerId || borrowerId.length > 128) {
+        !borrowerId || borrowerId.length > 128 || !policyId || !isCalendarDate(dueOn)) {
         return { kind: "error", message: "Review this checkout again before confirming." };
       }
-      receipt = checkout(viewer.id, { accession, memberNumber, borrowerId, dueOn, requestId });
+      receipt = checkout(viewer.id, { accession, memberNumber, borrowerId, dueOn, policyId, requestId });
     } else {
       if (!confirm) {
         if (memberNumber && !isMemberNumber(memberNumber)) {
@@ -56,22 +62,26 @@ export async function circulate(mode: Mode, data: FormData): Promise<Circulation
         return { kind: "preview", preview: returnPreview(accession, memberNumber) };
       }
 
-      const suppliedId = field(data, "loanId");
-      const loanId = Number(suppliedId);
-      if (!/^[1-9]\d{0,15}$/.test(suppliedId) || !Number.isSafeInteger(loanId)) {
+      const loanId = positiveId(field(data, "loanId"));
+      const fine = field(data, "fineMinor");
+      if (!loanId || !/^\d{1,16}$/.test(fine) || !Number.isSafeInteger(Number(fine))) {
         return { kind: "error", message: "Review this return again before confirming." };
       }
-      receipt = returnCopy(viewer.id, accession, loanId);
+      const returned = returnCopy(viewer.id, accession, loanId, Number(fine));
+      fineMinor = returned.fineMinor;
+      receipt = returned;
     }
 
     revalidatePath(circulationPath);
     revalidatePath(catalogPath);
     revalidatePath(myLoansPath);
+    revalidatePath(overdueFinesPath);
     const operation = mode === "checkout" ? "Checkout" : "Return";
     return {
       kind: "saved",
       accession: receipt.accession,
-      message: operation + (receipt.alreadyRecorded ? " already recorded for " : " recorded for ") + receipt.title + ".",
+      message: operation + (receipt.alreadyRecorded ? " already recorded for " : " recorded for ") + receipt.title +
+        "." + (fineMinor > 0 ? " Assessed fine " + formatFine(fineMinor) + "." : ""),
     };
   } catch (error) {
     if (error instanceof CirculationConflict) return { kind: "error", message: error.message };

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { catalogPath } from "@/lib/catalog/types";
-import { currentCollegeDate } from "@/lib/circulation/date";
+import { loanSettingsPath, overdueFinesPath } from "@/lib/circulation/policy";
 import { circulationPath } from "@/lib/circulation/types";
 import { requirePermission } from "@/lib/session";
 import { WorkspaceShell } from "../shell";
@@ -20,6 +20,8 @@ async function LibraryContent({ searchParams }: PageProps<"/workspace/library">)
         <h1>Library operations</h1>
         <div className="catalog-actions">
           <Link prefetch={false} href={circulationPath + "/members"} className="button button-secondary">Borrowers</Link>
+          <Link prefetch={false} href={loanSettingsPath} className="button button-secondary">Loan settings</Link>
+          <Link prefetch={false} href={overdueFinesPath} className="button button-secondary">Overdue fines</Link>
           <Link prefetch={false} href={catalogPath} className="button button-secondary">Open catalog</Link>
         </div>
       </header>
@@ -27,7 +29,7 @@ async function LibraryContent({ searchParams }: PageProps<"/workspace/library">)
         <Link href={circulationPath} prefetch={false} aria-current={active === "checkout" ? "page" : undefined}>Checkout</Link>
         <Link href={circulationPath + "?mode=return"} prefetch={false} aria-current={active === "return" ? "page" : undefined}>Return</Link>
       </nav>
-      <CirculationForm key={active} mode={active} today={currentCollegeDate()} />
+      <CirculationForm key={active} mode={active} />
     </WorkspaceShell>
   );
 }

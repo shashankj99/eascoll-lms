@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getAuthServices } from "../session";
-import { CirculationConflict, transact } from "./store";
+import { CirculationConflict, transact } from "./transaction";
 import type { MemberRole } from "./types";
 
 type Member = { id: string; member_number: string | null; name: string; role: MemberRole };

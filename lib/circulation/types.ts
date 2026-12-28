@@ -1,3 +1,5 @@
+import type { calculateFine, LoanPolicy } from "./policy";
+
 export const circulationPath = "/workspace/library";
 export const myLoansPath = "/workspace/loans";
 export type Mode = "checkout" | "return";
@@ -18,12 +20,14 @@ export type Preview = Copy & ({
   borrowerName: string;
   dueOn: string;
   requestId: string;
+  policy: LoanPolicy;
 } | {
   mode: "return";
   loanId: number;
   borrowerName: string;
   memberNumber: string | null;
   dueOn: string;
+  fine: ReturnType<typeof calculateFine>;
 });
 
 export type CirculationState =

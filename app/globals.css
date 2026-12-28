@@ -265,11 +265,7 @@ a { color: inherit; }
   .member-loan-list li { grid-template-columns: 1fr; gap: .25rem; }
 }
 
-.suggestion-field { position: relative; }
 .suggestion-popup {
-  position: absolute;
-  z-index: 3;
-  inset: calc(100% + .25rem) 0 auto;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -290,3 +286,24 @@ a { color: inherit; }
 .suggestion-popup li:hover, .suggestion-popup li[aria-selected="true"] { background: var(--brand-50); }
 .suggestion-popup li span, .suggestion-popup p { color: var(--muted); font-weight: 500; }
 .suggestion-popup p { padding: .625rem .875rem; }
+
+.policy-form { max-width: 54rem; }
+.policy-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .875rem;
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin: 0;
+}
+.policy-group legend { padding-inline: .25rem; color: var(--ink); font-weight: 650; }
+.fine-loan-list li { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, .9fr) minmax(0, .8fr); }
+.fine-loan-list li > div { display: grid; gap: .2rem; }
+.member-fine { color: var(--ink); font-variant-numeric: tabular-nums; }
+.member-loan-terms { display: grid; gap: .2rem; }
+
+@media (max-width: 767px) {
+  .policy-group, .fine-loan-list li { grid-template-columns: 1fr; }
+}

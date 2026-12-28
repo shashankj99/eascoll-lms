@@ -46,6 +46,10 @@ To enable metadata suggestions for ISBNs outside the local catalog, set `GOOGLE_
 
 Run `npm run db:migrate` after updating the app. Open **Library operations** as a Library Admin or Application Admin. In **Borrowers**, register students by PU registration number and teachers by staff number. Borrowers can be registered without an email or sign-in account. Link an existing account to let that borrower see their history in **My loans**. Use the same form to assign a number to a borrower migrated from an earlier loan by including their existing sign-in email.
 
-For checkout, start typing the accession and borrower numbers, select the matches, and choose a due date. For returns, enter the accession prefix or select a borrower to find their open copies. Full numbers can be entered directly. Review the matched book and loan before confirming.
+For checkout, start typing the accession and borrower numbers, select the matches, and review the due date calculated from the borrower’s loan settings. For returns, enter the accession prefix or select a borrower to find their open copies. Full numbers can be entered directly. Review the matched book and loan before confirming.
 
-Staff choose the due date during checkout. Dates use the college's Asia/Kathmandu calendar. Members can see their current loans and recent returns under **My loans**.
+Open **Loan settings** to set the loan period, grace days, and daily fine in NPR for students and teachers. Both roles start with 14 calendar days, zero grace days, and a zero fine rate. New checkouts use the current settings for the borrower’s role and keep that policy version for the life of the loan. Existing loans retain their original due dates and accrue no new fines.
+
+Loan dates and fines follow the Asia/Kathmandu calendar. The fine is the daily rate multiplied by the number of calendar days past the due date after subtracting grace days. A return records the final fine. Staff can review open overdues and assessed fines under **Overdue fines**. Members can see their own fines and loan history under **My loans**.
+
+Run the calculation tests with `node --test tests/loan-policy.test.mts`.

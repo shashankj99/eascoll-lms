@@ -5,9 +5,19 @@ const collegeDate = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-export function currentCollegeDate() {
-  const parts = collegeDate.formatToParts();
+export function currentCollegeDate(timestamp = Date.now()) {
+  const parts = collegeDate.formatToParts(timestamp);
   return ["year", "month", "day"].map((kind) => parts.find(({ type }) => type === kind)?.value).join("-");
+}
+
+const dayMs = 86_400_000;
+
+export function addCalendarDays(date: string, days: number) {
+  return new Date(Date.parse(date + "T00:00:00Z") + days * dayMs).toISOString().slice(0, 10);
+}
+
+export function calendarDaysBetween(start: string, end: string) {
+  return (Date.parse(end + "T00:00:00Z") - Date.parse(start + "T00:00:00Z")) / dayMs;
 }
 
 export function isCalendarDate(date: string) {

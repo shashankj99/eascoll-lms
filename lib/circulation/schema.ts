@@ -1,3 +1,5 @@
+import { maxDailyFineMinor, maxPolicyDays } from "./policy.ts";
+
 import type { DatabaseSync } from "node:sqlite";
 
 function createLoanTable(db: DatabaseSync, migrating: boolean) {
@@ -31,6 +33,16 @@ export function migrateCirculation(db: DatabaseSync) {
         role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
         user_id TEXT UNIQUE REFERENCES user(id)
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS circulation_policy (
+        id INTEGER PRIMARY KEY,
+        role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
+        loan_days INTEGER NOT NULL CHECK (loan_days BETWEEN 1 AND ${maxPolicyDays}),
+        grace_days INTEGER NOT NULL CHECK (grace_days BETWEEN 0 AND ${maxPolicyDays}),
+        daily_fine_minor INTEGER NOT NULL CHECK (daily_fine_minor BETWEEN 0 AND ${maxDailyFineMinor}),
+        changed_by TEXT REFERENCES user(id),
+        changed_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS circulation_policy_role_version ON circulation_policy(role, id DESC);
     `);
     const legacy = db.prepare("PRAGMA foreign_key_list(circulation_loan)").all()
       .some((key) => key.from === "borrower_id" && key.table === "user");
@@ -55,6 +67,20 @@ export function migrateCirculation(db: DatabaseSync) {
         ALTER TABLE circulation_loan_next RENAME TO circulation_loan;
       `);
     }
+    const loanColumns = db.prepare("PRAGMA table_info(circulation_loan)").all();
+    if (!loanColumns.some((column) => column.name === "policy_id")) {
+      db.exec("ALTER TABLE circulation_loan ADD COLUMN policy_id INTEGER REFERENCES circulation_policy(id)");
+    }
+    if (!loanColumns.some((column) => column.name === "fine_assessed_minor")) {
+      db.exec("ALTER TABLE circulation_loan ADD COLUMN fine_assessed_minor INTEGER CHECK (fine_assessed_minor >= 0)");
+    }
+    const seedPolicy = db.prepare(`
+      INSERT INTO circulation_policy (role, loan_days, grace_days, daily_fine_minor, changed_at)
+      SELECT ?, 14, 0, 0, ? WHERE NOT EXISTS (SELECT 1 FROM circulation_policy WHERE role = ?)
+    `);
+    const now = Date.now();
+    seedPolicy.run("student", now, "student");
+    seedPolicy.run("teacher", now, "teacher");
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS circulation_one_open_loan
         ON circulation_loan(copy_id) WHERE returned_at IS NULL;
@@ -64,6 +90,10 @@ export function migrateCirculation(db: DatabaseSync) {
         ON circulation_loan(borrower_id, copy_id) WHERE returned_at IS NULL;
       CREATE INDEX IF NOT EXISTS catalog_copy_state_accession
         ON catalog_copy(state, accession);
+      CREATE INDEX IF NOT EXISTS circulation_open_due
+        ON circulation_loan(due_on, id) WHERE returned_at IS NULL;
+      CREATE INDEX IF NOT EXISTS circulation_assessed_fines
+        ON circulation_loan(returned_at DESC, id DESC) WHERE fine_assessed_minor > 0;
     `);
     db.exec("COMMIT");
   } catch (error) {

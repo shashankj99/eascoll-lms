@@ -1,16 +1,16 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import { formatFine } from "@/lib/circulation/policy";
 import type { CirculationState, Mode } from "@/lib/circulation/types";
 import { circulate } from "./actions";
 import { SuggestionField } from "./suggestion-field";
 
-export function CirculationForm({ mode, today }: { mode: Mode; today: string }) {
+export function CirculationForm({ mode }: { mode: Mode }) {
   const [accession, setAccession] = useState("");
   const [memberNumber, setMemberNumber] = useState("");
   const [matchingMember, setMatchingMember] = useState("");
   const accessionInput = useRef<HTMLInputElement>(null);
-  const [dueOn, setDueOn] = useState("");
   const [editing, setEditing] = useState(false);
   const [state, submit, pending] = useActionState(async (_previous: CirculationState, data: FormData) => {
     const result = await circulate(mode, data);
@@ -19,7 +19,6 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
       setAccession("");
       setMemberNumber("");
       setMatchingMember("");
-      setDueOn("");
     }
     return result;
   }, { kind: "idle" });
@@ -39,9 +38,15 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
               <input type="hidden" name="memberNumber" value={preview.memberNumber} />
               <input type="hidden" name="borrowerId" value={preview.borrowerId} />
               <input type="hidden" name="dueOn" value={preview.dueOn} />
+              <input type="hidden" name="policyId" value={preview.policy.id} />
               <input type="hidden" name="requestId" value={preview.requestId} />
             </>
-          ) : <input type="hidden" name="loanId" value={preview.loanId} />}
+          ) : (
+            <>
+              <input type="hidden" name="loanId" value={preview.loanId} />
+              <input type="hidden" name="fineMinor" value={preview.fine.fineMinor} />
+            </>
+          )}
           <h2>{checkout ? "Review checkout" : "Review return"}</h2>
           <dl className="account-details">
             <div><dt>Book</dt><dd>{preview.title}</dd></div>
@@ -50,6 +55,17 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
             <div><dt>Borrower</dt><dd>{preview.borrowerName}</dd></div>
             {preview.memberNumber && <div><dt>Borrower number</dt><dd>{preview.memberNumber}</dd></div>}
             <div><dt>Due date</dt><dd><time dateTime={preview.dueOn}>{preview.dueOn}</time></dd></div>
+            {preview.mode === "checkout" ? (
+              <>
+                <div><dt>Grace days</dt><dd>{preview.policy.graceDays}</dd></div>
+                <div><dt>Daily fine</dt><dd>{formatFine(preview.policy.dailyFineMinor)}</dd></div>
+              </>
+            ) : (
+              <>
+                <div><dt>Chargeable days</dt><dd>{preview.fine.chargeableDays}</dd></div>
+                <div><dt>Overdue fine</dt><dd>{formatFine(preview.fine.fineMinor)}</dd></div>
+              </>
+            )}
           </dl>
           <div className="catalog-actions">
             <button className="button button-primary" disabled={pending}>{pending ? "Saving…" : checkout ? "Confirm checkout" : "Confirm return"}</button>
@@ -72,15 +88,12 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
                 accessionInput.current?.focus();
               }
             }} />
-          {checkout && (
-            <label className="field">
-              <span>Due date</span>
-              <input name="dueOn" type="date" min={today} value={dueOn}
-                onChange={(event) => setDueOn(event.target.value)} required />
-            </label>
-          )}
           <div className="catalog-actions">
-            <button className="button button-primary" disabled={pending}>{pending ? "Looking up…" : checkout ? "Review checkout" : "Review return"}</button>
+            <button className="button button-primary" disabled={pending}
+              onMouseDown={(event) => {
+                // Keep inline suggestions from collapsing and moving the button during the click.
+                if (document.activeElement?.getAttribute("role") === "combobox") event.preventDefault();
+              }}>{pending ? "Looking up…" : checkout ? "Review checkout" : "Review return"}</button>
           </div>
         </>
       )}
