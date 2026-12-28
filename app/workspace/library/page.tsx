@@ -1,0 +1,34 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { catalogPath } from "@/lib/catalog/types";
+import { currentCollegeDate } from "@/lib/circulation/date";
+import { circulationPath } from "@/lib/circulation/types";
+import { requirePermission } from "@/lib/session";
+import { WorkspaceShell } from "../shell";
+import { CirculationForm } from "./circulation-form";
+
+export const metadata = { title: "Library operations" };
+
+async function LibraryContent({ searchParams }: PageProps<"/workspace/library">) {
+  const viewer = await requirePermission("library:manage");
+  const { mode } = await searchParams;
+  const active = mode === "return" ? "return" : "checkout";
+
+  return (
+    <WorkspaceShell viewer={viewer} active="library">
+      <header className="catalog-heading">
+        <h1>Library operations</h1>
+        <Link prefetch={false} href={catalogPath} className="button button-secondary catalog-button-link">Open catalog</Link>
+      </header>
+      <nav className="circulation-modes" aria-label="Circulation">
+        <Link href={circulationPath} prefetch={false} aria-current={active === "checkout" ? "page" : undefined}>Checkout</Link>
+        <Link href={circulationPath + "?mode=return"} prefetch={false} aria-current={active === "return" ? "page" : undefined}>Return</Link>
+      </nav>
+      <CirculationForm key={active} mode={active} today={currentCollegeDate()} />
+    </WorkspaceShell>
+  );
+}
+
+export default function LibraryPage(props: PageProps<"/workspace/library">) {
+  return <Suspense fallback={null}><LibraryContent {...props} /></Suspense>;
+}

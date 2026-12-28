@@ -3,6 +3,10 @@ export const maxCopies = 20;
 export const maxDepartments = 30;
 export const copyConditions = ["good", "fair", "poor"] as const;
 
+export function isAccessionNumber(value: string) {
+  return /^[A-Za-z0-9][A-Za-z0-9 ./_-]{0,39}$/.test(value);
+}
+
 export type Department = { id: number; name: string };
 export type BookFields = {
   isbn: string;

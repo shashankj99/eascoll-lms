@@ -1,0 +1,163 @@
+import "server-only";
+import { getAuthServices } from "../session";
+import { currentCollegeDate } from "./date";
+import type { Preview } from "./types";
+
+type CopyRow = { id: number; accession: string; title: string; shelf: string; state: string };
+type BorrowerRow = { id: string; email: string; name: string; role: "teacher" | "student" };
+type LoanRow = {
+  id: number;
+  copy_id: number;
+  borrower_id: string;
+  checked_out_by: string;
+  due_on: string;
+  returned_at: number | null;
+};
+
+export class CirculationConflict extends Error {}
+
+function findCopy(accession: string) {
+  const copy = getAuthServices().database.prepare(`
+    SELECT c.id, c.accession, c.shelf, c.state, e.title
+    FROM catalog_copy c JOIN catalog_edition e ON e.id = c.edition_id
+    WHERE c.accession = ?
+  `).get(accession) as CopyRow | undefined;
+  if (!copy) throw new CirculationConflict("No copy has that accession number.");
+  return copy;
+}
+
+function eligibleBorrower(email: string) {
+  const borrower = getAuthServices().database.prepare(`
+    SELECT id, email, name, role FROM user
+    WHERE email = ? AND COALESCE(banned, 0) = 0 AND role IN ('teacher', 'student')
+  `).get(email) as BorrowerRow | undefined;
+  if (!borrower) throw new CirculationConflict("No active teacher or student has that email.");
+  return borrower;
+}
+
+function checkAvailable(copy: CopyRow) {
+  if (copy.state === "on_loan") throw new CirculationConflict("This copy is already on loan.");
+  if (copy.state !== "available") throw new CirculationConflict("This copy is marked unavailable.");
+}
+
+export function checkoutPreview(accession: string, email: string, dueOn: string, requestId: string): Preview {
+  const copy = findCopy(accession);
+  checkAvailable(copy);
+  const borrower = eligibleBorrower(email);
+  return {
+    mode: "checkout",
+    accession: copy.accession,
+    title: copy.title,
+    shelf: copy.shelf,
+    borrowerId: borrower.id,
+    borrowerEmail: borrower.email,
+    borrowerName: borrower.name,
+    dueOn,
+    requestId,
+  };
+}
+
+export function returnPreview(accession: string): Preview {
+  const copy = findCopy(accession);
+  const loan = getAuthServices().database.prepare(`
+    SELECT l.id, l.due_on, u.name FROM circulation_loan l JOIN user u ON u.id = l.borrower_id
+    WHERE l.copy_id = ? AND l.returned_at IS NULL
+  `).get(copy.id) as { id: number; due_on: string; name: string } | undefined;
+  if (!loan || copy.state !== "on_loan") {
+    throw new CirculationConflict("This copy has no active loan to return.");
+  }
+
+  return {
+    mode: "return",
+    accession: copy.accession,
+    title: copy.title,
+    shelf: copy.shelf,
+    borrowerName: loan.name,
+    dueOn: loan.due_on,
+    loanId: loan.id,
+  };
+}
+
+function transact<T>(work: (db: ReturnType<typeof getAuthServices>["database"]) => T) {
+  const { database } = getAuthServices();
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const result = work(database);
+    database.exec("COMMIT");
+    return result;
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+type CheckoutInput = {
+  accession: string; borrowerEmail: string; borrowerId: string; dueOn: string; requestId: string;
+};
+
+export function checkout(actorId: string, input: CheckoutInput) {
+  return transact((db) => {
+    const copy = findCopy(input.accession);
+    const prior = db.prepare(`
+      SELECT id, copy_id, borrower_id, checked_out_by, due_on, returned_at
+      FROM circulation_loan WHERE request_id = ?
+    `).get(input.requestId) as LoanRow | undefined;
+    if (prior) {
+      if (prior.copy_id !== copy.id || prior.borrower_id !== input.borrowerId ||
+        prior.checked_out_by !== actorId || prior.due_on !== input.dueOn) {
+        throw new CirculationConflict("Review this checkout again before confirming.");
+      }
+      return { accession: copy.accession, title: copy.title, alreadyRecorded: true };
+    }
+
+    checkAvailable(copy);
+    if (input.dueOn < currentCollegeDate()) {
+      throw new CirculationConflict("Choose a due date of today or later.");
+    }
+    const borrower = eligibleBorrower(input.borrowerEmail);
+    if (borrower.id !== input.borrowerId) {
+      throw new CirculationConflict("The borrower changed. Review the checkout again.");
+    }
+    db.prepare(`
+      INSERT INTO circulation_loan (
+        request_id, copy_id, borrower_id, borrower_role, checked_out_by, checked_out_at, due_on
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(input.requestId, copy.id, borrower.id, borrower.role, actorId, Date.now(), input.dueOn);
+    db.prepare("UPDATE catalog_copy SET state = 'on_loan' WHERE id = ?").run(copy.id);
+    return { accession: copy.accession, title: copy.title, alreadyRecorded: false };
+  });
+}
+
+export function returnCopy(actorId: string, accession: string, loanId: number) {
+  return transact((db) => {
+    const copy = findCopy(accession);
+    const loan = db.prepare(
+      "SELECT returned_at, checked_out_at FROM circulation_loan WHERE id = ? AND copy_id = ?",
+    ).get(loanId, copy.id) as { returned_at: number | null; checked_out_at: number } | undefined;
+    if (!loan) throw new CirculationConflict("Review this return again before confirming.");
+    if (loan.returned_at !== null) {
+      return { accession: copy.accession, title: copy.title, alreadyRecorded: true };
+    }
+    if (copy.state !== "on_loan") {
+      throw new CirculationConflict("This copy is no longer marked as on loan.");
+    }
+    db.prepare("UPDATE circulation_loan SET returned_at = ?, returned_by = ? WHERE id = ?")
+      .run(Math.max(Date.now(), loan.checked_out_at), actorId, loanId);
+    db.prepare("UPDATE catalog_copy SET state = 'available' WHERE id = ?").run(copy.id);
+    return { accession: copy.accession, title: copy.title, alreadyRecorded: false };
+  });
+}
+
+type MemberLoan = { id: number; title: string; accession: string; due_on: string; returned_at: number | null };
+
+export function memberLoans(memberId: string, closed: boolean) {
+  const { database } = getAuthServices();
+  return database.prepare(`
+    SELECT l.id, e.title, c.accession, l.due_on, l.returned_at
+    FROM circulation_loan l JOIN catalog_copy c ON c.id = l.copy_id
+    JOIN catalog_edition e ON e.id = c.edition_id
+    WHERE l.borrower_id = ? AND (l.returned_at IS NOT NULL) = ?
+    ORDER BY l.checked_out_at DESC, l.id DESC
+    LIMIT 51
+  `).all(memberId, Number(closed)) as MemberLoan[];
+}

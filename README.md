@@ -41,3 +41,9 @@ Run `npm run lint` and `npm run build` before deployment. See [AGENTS.md](AGENTS
 Run `npm run db:migrate` after updating the app. Sign in as a Library Admin to add departments, then open **Catalog → Add book**. Enter a publisher ISBN manually or scan its barcode over HTTPS or localhost. Each copy needs its own accession number and shelf. For a book already in the catalog, use **Add copies** on its search result.
 
 To enable metadata suggestions for ISBNs outside the local catalog, set `GOOGLE_BOOKS_API_KEY` to a server-side key with access to the Google Books API. Without a key, local ISBN lookup and manual intake are available.
+
+## Checkout and returns
+
+Run `npm run db:migrate` after updating the app. Open **Library operations** as a Library Admin or Application Admin. To check out a copy, enter its accession number, the active teacher or student's account email, and a due date. Review the matched book and borrower before confirming. To return a copy, select **Return**, enter its accession number, and review the open loan before confirming.
+
+Staff choose the due date during checkout. Dates use the college's Asia/Kathmandu calendar. Members can see their current loans and recent returns under **My loans**.

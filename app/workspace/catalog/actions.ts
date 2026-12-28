@@ -7,7 +7,7 @@ import { normalizeIsbn } from "@/lib/catalog/isbn";
 import {
   addIntake, findEdition, insertDepartment, IntakeConflict, reserveLookup,
 } from "@/lib/catalog/store";
-import { catalogPath, copyConditions, maxCopies, maxDepartments, type LookupResult } from "@/lib/catalog/types";
+import { catalogPath, copyConditions, isAccessionNumber, maxCopies, maxDepartments, type LookupResult } from "@/lib/catalog/types";
 import { requirePermission } from "@/lib/session";
 
 function formText(value: FormDataEntryValue | null) {
@@ -69,7 +69,7 @@ export async function saveIntake(_previous: string, data: FormData) {
     accession, shelf: shelves[index], condition: conditions[index],
   }));
   if (copies.some(({ accession, shelf, condition }) =>
-    !/^[A-Za-z0-9][A-Za-z0-9 ./_-]{0,39}$/.test(accession) || !shelf || shelf.length > 80 ||
+    !isAccessionNumber(accession) || !shelf || shelf.length > 80 ||
     !copyConditions.some((option) => option === condition),
   )) {
     return "Give each copy a valid accession number, shelf and condition.";

@@ -8,6 +8,7 @@ import {
 } from "../lib/auth-config.ts";
 import { openDatabase } from "../lib/database.ts";
 import { migrateCatalog } from "../lib/catalog/schema.ts";
+import { migrateCirculation } from "../lib/circulation/schema.ts";
 import { isRole } from "../lib/permissions.ts";
 
 async function readPassword() {
@@ -72,6 +73,7 @@ async function main() {
           "old_role TEXT, new_role TEXT, occurred_at INTEGER NOT NULL) STRICT;",
       );
       migrateCatalog(database);
+      migrateCirculation(database);
       console.log("Database schema is ready.");
       return;
     }
