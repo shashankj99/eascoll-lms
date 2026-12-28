@@ -1,3 +1,14 @@
+# Eastern College of Engineering Library
+
+## Project context
+
+Read the relevant project context before planning or implementing changes.
+
+- [Design system](.agents/DESIGN_SYSTEM.md) covers the Lekha-based blue theme, layout, and component behavior.
+- [Application context](.agents/APPLICATION.md) covers roles, catalog intake, library workflows, policies, and analytics.
+- [System architecture](.agents/SYSTEM_ARCHITECTURE.md) covers the Next.js PWA, single-host SQLite deployment, and background Gmail SMTP delivery.
+- [Security measures](.agents/SECURITY.md) covers authentication, authorization, data protection, and release checks.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
