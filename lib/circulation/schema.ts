@@ -1,27 +1,69 @@
 import type { DatabaseSync } from "node:sqlite";
 
+function createLoanTable(db: DatabaseSync, migrating: boolean) {
+  const table = migrating ? "circulation_loan_next" : "circulation_loan";
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ${table} (
+      id INTEGER PRIMARY KEY,
+      request_id TEXT NOT NULL UNIQUE,
+      copy_id INTEGER NOT NULL REFERENCES catalog_copy(id),
+      borrower_id TEXT NOT NULL REFERENCES circulation_member(id),
+      borrower_role TEXT NOT NULL CHECK (borrower_role IN ('teacher', 'student')),
+      checked_out_by TEXT NOT NULL REFERENCES user(id),
+      checked_out_at INTEGER NOT NULL,
+      due_on TEXT NOT NULL,
+      returned_by TEXT REFERENCES user(id),
+      returned_at INTEGER,
+      CHECK ((returned_at IS NULL) = (returned_by IS NULL)),
+      CHECK (returned_at IS NULL OR returned_at >= checked_out_at)
+    ) STRICT;
+  `);
+}
+
 export function migrateCirculation(db: DatabaseSync) {
   db.exec("BEGIN IMMEDIATE");
   try {
     db.exec(`
-      CREATE TABLE IF NOT EXISTS circulation_loan (
-        id INTEGER PRIMARY KEY,
-        request_id TEXT NOT NULL UNIQUE,
-        copy_id INTEGER NOT NULL REFERENCES catalog_copy(id),
-        borrower_id TEXT NOT NULL REFERENCES user(id),
-        borrower_role TEXT NOT NULL CHECK (borrower_role IN ('teacher', 'student')),
-        checked_out_by TEXT NOT NULL REFERENCES user(id),
-        checked_out_at INTEGER NOT NULL,
-        due_on TEXT NOT NULL,
-        returned_by TEXT REFERENCES user(id),
-        returned_at INTEGER,
-        CHECK ((returned_at IS NULL) = (returned_by IS NULL)),
-        CHECK (returned_at IS NULL OR returned_at >= checked_out_at)
+      CREATE TABLE IF NOT EXISTS circulation_member (
+        id TEXT PRIMARY KEY,
+        member_number TEXT COLLATE NOCASE UNIQUE,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('teacher', 'student')),
+        user_id TEXT UNIQUE REFERENCES user(id)
       ) STRICT;
+    `);
+    const legacy = db.prepare("PRAGMA foreign_key_list(circulation_loan)").all()
+      .some((key) => key.from === "borrower_id" && key.table === "user");
+    createLoanTable(db, legacy);
+    if (legacy) {
+      // Preserve borrower IDs and account links so existing members keep their loan history.
+      db.exec(`
+        INSERT INTO circulation_member (id, name, role, user_id)
+        SELECT borrower_id, name, member_role, borrower_id
+        FROM (
+          SELECT l.borrower_id, u.name,
+            CASE WHEN u.role IN ('teacher', 'student') THEN u.role ELSE l.borrower_role END AS member_role,
+            row_number() OVER (PARTITION BY l.borrower_id ORDER BY l.checked_out_at DESC, l.id DESC) AS rank
+          FROM circulation_loan l JOIN user u ON u.id = l.borrower_id
+        )
+        WHERE rank = 1;
+        INSERT INTO circulation_loan_next
+        SELECT id, request_id, copy_id, borrower_id, borrower_role,
+          checked_out_by, checked_out_at, due_on, returned_by, returned_at
+        FROM circulation_loan;
+        DROP TABLE circulation_loan;
+        ALTER TABLE circulation_loan_next RENAME TO circulation_loan;
+      `);
+    }
+    db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS circulation_one_open_loan
         ON circulation_loan(copy_id) WHERE returned_at IS NULL;
       CREATE INDEX IF NOT EXISTS circulation_borrower_history
         ON circulation_loan(borrower_id, checked_out_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS circulation_open_loans_by_borrower
+        ON circulation_loan(borrower_id, copy_id) WHERE returned_at IS NULL;
+      CREATE INDEX IF NOT EXISTS catalog_copy_state_accession
+        ON catalog_copy(state, accession);
     `);
     db.exec("COMMIT");
   } catch (error) {

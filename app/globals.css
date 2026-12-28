@@ -228,7 +228,6 @@ a { color: inherit; }
   .catalog-table .catalog-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
-.catalog-button-link { text-decoration: none; }
 .circulation-modes {
   display: inline-flex;
   gap: .25rem;
@@ -265,3 +264,29 @@ a { color: inherit; }
 @media (max-width: 767px) {
   .member-loan-list li { grid-template-columns: 1fr; gap: .25rem; }
 }
+
+.suggestion-field { position: relative; }
+.suggestion-popup {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + .25rem) 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.suggestion-popup ul { list-style: none; margin: 0; padding: .25rem; max-height: 18rem; overflow-y: auto; }
+.suggestion-popup li {
+  display: grid;
+  align-content: center;
+  gap: .125rem;
+  min-height: 44px;
+  padding: .375rem .625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.suggestion-popup li:hover, .suggestion-popup li[aria-selected="true"] { background: var(--brand-50); }
+.suggestion-popup li span, .suggestion-popup p { color: var(--muted); font-weight: 500; }
+.suggestion-popup p { padding: .625rem .875rem; }

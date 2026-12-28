@@ -18,7 +18,10 @@ async function LibraryContent({ searchParams }: PageProps<"/workspace/library">)
     <WorkspaceShell viewer={viewer} active="library">
       <header className="catalog-heading">
         <h1>Library operations</h1>
-        <Link prefetch={false} href={catalogPath} className="button button-secondary catalog-button-link">Open catalog</Link>
+        <div className="catalog-actions">
+          <Link prefetch={false} href={circulationPath + "/members"} className="button button-secondary">Borrowers</Link>
+          <Link prefetch={false} href={catalogPath} className="button button-secondary">Open catalog</Link>
+        </div>
       </header>
       <nav className="circulation-modes" aria-label="Circulation">
         <Link href={circulationPath} prefetch={false} aria-current={active === "checkout" ? "page" : undefined}>Checkout</Link>

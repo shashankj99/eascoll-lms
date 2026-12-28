@@ -1,12 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import type { CirculationState, Mode } from "@/lib/circulation/types";
 import { circulate } from "./actions";
+import { SuggestionField } from "./suggestion-field";
 
 export function CirculationForm({ mode, today }: { mode: Mode; today: string }) {
   const [accession, setAccession] = useState("");
-  const [borrowerEmail, setBorrowerEmail] = useState("");
+  const [memberNumber, setMemberNumber] = useState("");
+  const [matchingMember, setMatchingMember] = useState("");
+  const accessionInput = useRef<HTMLInputElement>(null);
   const [dueOn, setDueOn] = useState("");
   const [editing, setEditing] = useState(false);
   const [state, submit, pending] = useActionState(async (_previous: CirculationState, data: FormData) => {
@@ -14,7 +17,8 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
     setEditing(false);
     if (result.kind === "saved") {
       setAccession("");
-      setBorrowerEmail("");
+      setMemberNumber("");
+      setMatchingMember("");
       setDueOn("");
     }
     return result;
@@ -32,7 +36,7 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
           <input type="hidden" name="accession" value={preview.accession} />
           {preview.mode === "checkout" ? (
             <>
-              <input type="hidden" name="borrowerEmail" value={preview.borrowerEmail} />
+              <input type="hidden" name="memberNumber" value={preview.memberNumber} />
               <input type="hidden" name="borrowerId" value={preview.borrowerId} />
               <input type="hidden" name="dueOn" value={preview.dueOn} />
               <input type="hidden" name="requestId" value={preview.requestId} />
@@ -44,6 +48,7 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
             <div><dt>Accession number</dt><dd>{preview.accession}</dd></div>
             <div><dt>Shelf</dt><dd>{preview.shelf}</dd></div>
             <div><dt>Borrower</dt><dd>{preview.borrowerName}</dd></div>
+            {preview.memberNumber && <div><dt>Borrower number</dt><dd>{preview.memberNumber}</dd></div>}
             <div><dt>Due date</dt><dd><time dateTime={preview.dueOn}>{preview.dueOn}</time></dd></div>
           </dl>
           <div className="catalog-actions">
@@ -54,24 +59,25 @@ export function CirculationForm({ mode, today }: { mode: Mode; today: string }) 
       ) : (
         <>
           <h2>{checkout ? "Check out a copy" : "Return a copy"}</h2>
-          <label className="field">
-            <span>Accession number</span>
-            <input name="accession" type="text" value={accession} onChange={(event) => setAccession(event.target.value)}
-              maxLength={40} autoComplete="off" autoCapitalize="off" spellCheck={false} required />
-          </label>
+          <SuggestionField name="accession" label="Accession number" kind="accession" value={accession}
+            mode={mode} maxLength={40} required inputRef={accessionInput} memberNumber={matchingMember}
+            onChange={setAccession} onSelect={setAccession} />
+          <SuggestionField name="memberNumber" label={checkout ? "PU registration or staff number" : "PU registration or staff number (optional)"}
+            kind="borrower" value={memberNumber} mode={mode} maxLength={60} required={checkout}
+            onChange={(value) => { setMemberNumber(value); setMatchingMember(""); }}
+            onSelect={(value) => {
+              setMemberNumber(value);
+              if (!checkout) {
+                setMatchingMember(value);
+                accessionInput.current?.focus();
+              }
+            }} />
           {checkout && (
-            <>
-              <label className="field">
-                <span>Borrower email</span>
-                <input name="borrowerEmail" type="email" value={borrowerEmail}
-                  onChange={(event) => setBorrowerEmail(event.target.value)} maxLength={254} required />
-              </label>
-              <label className="field">
-                <span>Due date</span>
-                <input name="dueOn" type="date" min={today} value={dueOn}
-                  onChange={(event) => setDueOn(event.target.value)} required />
-              </label>
-            </>
+            <label className="field">
+              <span>Due date</span>
+              <input name="dueOn" type="date" min={today} value={dueOn}
+                onChange={(event) => setDueOn(event.target.value)} required />
+            </label>
           )}
           <div className="catalog-actions">
             <button className="button button-primary" disabled={pending}>{pending ? "Looking up…" : checkout ? "Review checkout" : "Review return"}</button>

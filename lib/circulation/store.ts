@@ -1,10 +1,10 @@
 import "server-only";
 import { getAuthServices } from "../session";
 import { currentCollegeDate } from "./date";
-import type { Preview } from "./types";
+import type { Mode, LookupOption, Preview, MemberRole } from "./types";
 
 type CopyRow = { id: number; accession: string; title: string; shelf: string; state: string };
-type BorrowerRow = { id: string; email: string; name: string; role: "teacher" | "student" };
+type BorrowerRow = { id: string; member_number: string; name: string; role: MemberRole };
 type LoanRow = {
   id: number;
   copy_id: number;
@@ -26,12 +26,14 @@ function findCopy(accession: string) {
   return copy;
 }
 
-function eligibleBorrower(email: string) {
+function eligibleBorrower(number: string) {
   const borrower = getAuthServices().database.prepare(`
-    SELECT id, email, name, role FROM user
-    WHERE email = ? AND COALESCE(banned, 0) = 0 AND role IN ('teacher', 'student')
-  `).get(email) as BorrowerRow | undefined;
-  if (!borrower) throw new CirculationConflict("No active teacher or student has that email.");
+    SELECT m.id, m.member_number, m.name, m.role
+    FROM circulation_member m LEFT JOIN user u ON u.id = m.user_id
+    WHERE m.member_number = ?
+      AND (m.user_id IS NULL OR (COALESCE(u.banned, 0) = 0 AND u.role IN ('teacher', 'student')))
+  `).get(number) as BorrowerRow | undefined;
+  if (!borrower) throw new CirculationConflict("No eligible borrower has that registration or staff number.");
   return borrower;
 }
 
@@ -40,31 +42,35 @@ function checkAvailable(copy: CopyRow) {
   if (copy.state !== "available") throw new CirculationConflict("This copy is marked unavailable.");
 }
 
-export function checkoutPreview(accession: string, email: string, dueOn: string, requestId: string): Preview {
+export function checkoutPreview(accession: string, memberNumber: string, dueOn: string, requestId: string): Preview {
   const copy = findCopy(accession);
   checkAvailable(copy);
-  const borrower = eligibleBorrower(email);
+  const borrower = eligibleBorrower(memberNumber);
   return {
     mode: "checkout",
     accession: copy.accession,
     title: copy.title,
     shelf: copy.shelf,
     borrowerId: borrower.id,
-    borrowerEmail: borrower.email,
+    memberNumber: borrower.member_number,
     borrowerName: borrower.name,
     dueOn,
     requestId,
   };
 }
 
-export function returnPreview(accession: string): Preview {
+export function returnPreview(accession: string, memberNumber: string): Preview {
   const copy = findCopy(accession);
   const loan = getAuthServices().database.prepare(`
-    SELECT l.id, l.due_on, u.name FROM circulation_loan l JOIN user u ON u.id = l.borrower_id
+    SELECT l.id, l.due_on, m.name, m.member_number
+    FROM circulation_loan l JOIN circulation_member m ON m.id = l.borrower_id
     WHERE l.copy_id = ? AND l.returned_at IS NULL
-  `).get(copy.id) as { id: number; due_on: string; name: string } | undefined;
+  `).get(copy.id) as { id: number; due_on: string; name: string; member_number: string | null } | undefined;
   if (!loan || copy.state !== "on_loan") {
     throw new CirculationConflict("This copy has no active loan to return.");
+  }
+  if (memberNumber && loan.member_number?.toUpperCase() !== memberNumber.toUpperCase()) {
+    throw new CirculationConflict("The open loan for this copy belongs to a different borrower.");
   }
 
   return {
@@ -73,12 +79,13 @@ export function returnPreview(accession: string): Preview {
     title: copy.title,
     shelf: copy.shelf,
     borrowerName: loan.name,
+    memberNumber: loan.member_number,
     dueOn: loan.due_on,
     loanId: loan.id,
   };
 }
 
-function transact<T>(work: (db: ReturnType<typeof getAuthServices>["database"]) => T) {
+export function transact<T>(work: (db: ReturnType<typeof getAuthServices>["database"]) => T) {
   const { database } = getAuthServices();
   database.exec("BEGIN IMMEDIATE");
   try {
@@ -92,7 +99,7 @@ function transact<T>(work: (db: ReturnType<typeof getAuthServices>["database"]) 
 }
 
 type CheckoutInput = {
-  accession: string; borrowerEmail: string; borrowerId: string; dueOn: string; requestId: string;
+  accession: string; memberNumber: string; borrowerId: string; dueOn: string; requestId: string;
 };
 
 export function checkout(actorId: string, input: CheckoutInput) {
@@ -114,7 +121,7 @@ export function checkout(actorId: string, input: CheckoutInput) {
     if (input.dueOn < currentCollegeDate()) {
       throw new CirculationConflict("Choose a due date of today or later.");
     }
-    const borrower = eligibleBorrower(input.borrowerEmail);
+    const borrower = eligibleBorrower(input.memberNumber);
     if (borrower.id !== input.borrowerId) {
       throw new CirculationConflict("The borrower changed. Review the checkout again.");
     }
@@ -154,10 +161,53 @@ export function memberLoans(memberId: string, closed: boolean) {
   const { database } = getAuthServices();
   return database.prepare(`
     SELECT l.id, e.title, c.accession, l.due_on, l.returned_at
-    FROM circulation_loan l JOIN catalog_copy c ON c.id = l.copy_id
+    FROM circulation_member m JOIN circulation_loan l ON l.borrower_id = m.id
+    JOIN catalog_copy c ON c.id = l.copy_id
     JOIN catalog_edition e ON e.id = c.edition_id
-    WHERE l.borrower_id = ? AND (l.returned_at IS NOT NULL) = ?
+    WHERE m.user_id = ? AND (l.returned_at IS NOT NULL) = ?
     ORDER BY l.checked_out_at DESC, l.id DESC
     LIMIT 51
   `).all(memberId, Number(closed)) as MemberLoan[];
+}
+
+function prefixPattern(value: string) {
+  return value.replace(/[!%_]/g, "!$&") + "%";
+}
+
+export function findBorrowers(mode: Mode, query: string): LookupOption[] {
+  const { database } = getAuthServices();
+  const eligible = mode === "checkout"
+    ? "(m.user_id IS NULL OR (COALESCE(u.banned, 0) = 0 AND u.role IN ('teacher', 'student')))"
+    : "EXISTS (SELECT 1 FROM circulation_loan l WHERE l.borrower_id = m.id AND l.returned_at IS NULL)";
+  const join = mode === "checkout" ? "LEFT JOIN user u ON u.id = m.user_id" : "";
+  const rows = database.prepare(`
+    SELECT m.member_number AS value, m.name AS label, m.role AS detail
+    FROM circulation_member m ${join}
+    WHERE m.member_number LIKE ? ESCAPE '!' AND ${eligible}
+    ORDER BY m.member_number LIMIT 8
+  `).all(prefixPattern(query)) as LookupOption[];
+  return rows.map(({ value, label, detail }) => ({ value, label, detail }));
+}
+
+export function findAccessions(mode: Mode, query: string, memberNumber: string): LookupOption[] {
+  const { database } = getAuthServices();
+  const pattern = prefixPattern(query);
+  const columns = "SELECT c.accession AS value, e.title AS label, c.shelf AS detail";
+  const rows = memberNumber
+    ? database.prepare(`
+        ${columns}
+        FROM circulation_member m
+        JOIN circulation_loan l ON l.borrower_id = m.id AND l.returned_at IS NULL
+        JOIN catalog_copy c ON c.id = l.copy_id
+        JOIN catalog_edition e ON e.id = c.edition_id
+        WHERE m.member_number = ? AND c.state = 'on_loan' AND c.accession LIKE ? ESCAPE '!'
+        ORDER BY c.accession LIMIT 8
+      `).all(memberNumber, pattern)
+    : database.prepare(`
+        ${columns}
+        FROM catalog_copy c JOIN catalog_edition e ON e.id = c.edition_id
+        WHERE c.state = ? AND c.accession LIKE ? ESCAPE '!'
+        ORDER BY c.accession LIMIT 8
+      `).all(mode === "checkout" ? "available" : "on_loan", pattern);
+  return (rows as LookupOption[]).map(({ value, label, detail }) => ({ value, label, detail }));
 }

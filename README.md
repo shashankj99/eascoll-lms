@@ -44,6 +44,8 @@ To enable metadata suggestions for ISBNs outside the local catalog, set `GOOGLE_
 
 ## Checkout and returns
 
-Run `npm run db:migrate` after updating the app. Open **Library operations** as a Library Admin or Application Admin. To check out a copy, enter its accession number, the active teacher or student's account email, and a due date. Review the matched book and borrower before confirming. To return a copy, select **Return**, enter its accession number, and review the open loan before confirming.
+Run `npm run db:migrate` after updating the app. Open **Library operations** as a Library Admin or Application Admin. In **Borrowers**, register students by PU registration number and teachers by staff number. Borrowers can be registered without an email or sign-in account. Link an existing account to let that borrower see their history in **My loans**. Use the same form to assign a number to a borrower migrated from an earlier loan by including their existing sign-in email.
+
+For checkout, start typing the accession and borrower numbers, select the matches, and choose a due date. For returns, enter the accession prefix or select a borrower to find their open copies. Full numbers can be entered directly. Review the matched book and loan before confirming.
 
 Staff choose the due date during checkout. Dates use the college's Asia/Kathmandu calendar. Members can see their current loans and recent returns under **My loans**.
