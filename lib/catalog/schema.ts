@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { migrateInventory } from "./inventory-schema.ts";
 
 export function migrateCatalog(db: DatabaseSync) {
   db.exec("BEGIN IMMEDIATE");
@@ -48,6 +49,7 @@ export function migrateCatalog(db: DatabaseSync) {
         "VALUES (new.id, new.title, new.author, new.publisher); END;",
       );
     }
+    migrateInventory(db);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

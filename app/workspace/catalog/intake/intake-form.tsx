@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
+import { bookInputs } from "@/lib/catalog/validation";
 import { normalizeIsbn } from "@/lib/catalog/isbn";
 import {
   catalogPath, copyConditions, maxCopies, maxDepartments,
@@ -13,14 +14,6 @@ import { Scanner } from "./scanner";
 const emptyBook: BookFields = {
   isbn: "", title: "", author: "", publisher: "", editionLabel: "", publicationYear: "",
 };
-const bookInputs = [
-  { name: "title", label: "Title", limit: 240 },
-  { name: "author", label: "Author", limit: 200 },
-  { name: "publisher", label: "Publisher", limit: 160 },
-  { name: "editionLabel", label: "Edition", limit: 80 },
-  { name: "publicationYear", label: "Publication year", limit: 4 },
-] as const;
-
 function newCopy(key: number) {
   return { key, accession: "", shelf: "", condition: "good" };
 }

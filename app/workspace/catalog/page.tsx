@@ -37,6 +37,8 @@ async function CatalogContent({ searchParams }: PageProps<"/workspace/catalog">)
         {manager && (
           <div className="catalog-actions">
             <Link className="button button-secondary" prefetch={false} href={catalogPath + "/departments"}>Departments</Link>
+            <Link className="button button-secondary" prefetch={false} href={catalogPath + "/import"}>Bulk import</Link>
+            <Link className="button button-secondary" prefetch={false} href={catalogPath + "/stock-checks"}>Stock checks</Link>
             <Link className="button button-primary" prefetch={false} href={catalogPath + "/intake"}>Add book</Link>
           </div>
         )}
@@ -74,7 +76,10 @@ async function CatalogContent({ searchParams }: PageProps<"/workspace/catalog">)
                   <span className="catalog-mobile-label">Availability</span>
                   <span className="availability" data-available={book.available > 0}>{book.available} of {book.total} available</span>
                 </td>
-                {manager && <td><Link className="catalog-link" prefetch={false} href={catalogPath + "/intake?edition=" + book.id} aria-label={"Add copies of " + book.title}>Add copies</Link></td>}
+                {manager && <td><div className="catalog-record-actions">
+                  <Link className="catalog-link" prefetch={false} href={catalogPath + "/manage/" + book.id} aria-label={"Manage " + book.title}>Manage</Link>
+                  <Link className="catalog-link" prefetch={false} href={catalogPath + "/intake?edition=" + book.id} aria-label={"Add copies of " + book.title}>Add copies</Link>
+                </div></td>}
                 {borrower && <td>{book.total > 0 && <RequestForm action="hold" id={book.id} label="Request hold" />}</td>}
               </tr>
             ))}</tbody>

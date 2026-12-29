@@ -88,3 +88,11 @@ The worker schedules one reminder per due date starting two Kathmandu calendar d
 Run `npm run db:migrate` after updating the app. Open **Library operations → Reports** as a Library Admin or Application Admin. Circulation covers checkouts, returns, and approved renewals in the selected Kathmandu date range. Inventory shows current copy states per department. An edition assigned to several departments counts in each department and once in the summary. Overdue loans and assessed fine balances reflect the current data.
 
 **Export CSV** downloads up to 5,000 matching rows across all pages. The export uses the selected report and filters. Fine amounts are in NPR. Larger exports require narrower filters. Successful exports record the staff account, filters, row count, and time.
+
+## Catalog and inventory tools
+
+Run `npm run db:migrate` after updating the app. In **Catalog**, use **Manage** to edit an edition or change a copy’s status. Staff can mark copies lost, damaged, or withdrawn, or restore them to available. Copy status changes require a reason. A loan or ready hold has to be resolved before changing its copy’s inventory status.
+
+**Bulk import** uses UTF-8 CSV with one row per copy. Download the template for the column names. Enter a title, accession, and shelf on every row. An empty condition defaults to good. Separate existing department names with `|`. Repeat the same edition metadata on its rows. Matching ISBNs and exact ISBN-free matches reuse existing editions. Conflicting metadata, ambiguous matches, or duplicate accessions prevent the entire import. The preview checks up to 500 rows and 256 KB per file before staff confirm the import.
+
+**Stock checks** can cover one department or the whole library. A check snapshots copies that are available, damaged, or under repair at the start. Staff record accessions and review uncounted and unexpected copies. Finishing records missing copies for review. Counts and discrepancies are separate from inventory status changes.

@@ -2,17 +2,10 @@ import "server-only";
 import { getAuthServices } from "../session";
 import { currentCollegeDate } from "../circulation/date";
 import { normalizeIsbn } from "./isbn";
-import type { BookFields, CopyFields, Department, IntakeEdition } from "./types";
+import type { BookFields, CopyFields, Department } from "./types";
+import { assertDepartments, insertCopies, insertEdition, IntakeConflict, toBook, type EditionRow } from "./records";
 
-type EditionRow = {
-  id: number;
-  isbn: string | null;
-  title: string;
-  author: string;
-  publisher: string;
-  edition_label: string;
-  publication_year: number | null;
-};
+export { IntakeConflict } from "./records";
 
 type CatalogRow = EditionRow & {
   departments: string;
@@ -22,18 +15,6 @@ type CatalogRow = EditionRow & {
 
 const pageSize = 24;
 export const maxCatalogPage = 5000;
-
-function toBook(row: EditionRow): IntakeEdition {
-  return {
-    id: row.id,
-    isbn: row.isbn ?? "",
-    title: row.title,
-    author: row.author,
-    publisher: row.publisher,
-    editionLabel: row.edition_label,
-    publicationYear: String(row.publication_year ?? ""),
-  };
-}
 
 export function listDepartments(): Department[] {
   const rows = getAuthServices().database.prepare(
@@ -105,8 +86,6 @@ export function insertDepartment(name: string) {
   return result.changes !== 0;
 }
 
-export class IntakeConflict extends Error {}
-
 export function addIntake(
   actorId: string,
   edition: { id: number } | { book: BookFields; departments: number[] },
@@ -133,30 +112,11 @@ export function addIntake(
         throw new IntakeConflict("This ISBN is already in the catalog. Find the edition and use Add copies.");
       }
 
-      const findDepartment = database.prepare("SELECT 1 FROM catalog_department WHERE id = ?");
-      if (departments.some((id) => !findDepartment.get(id))) {
-        throw new IntakeConflict("One of the selected departments is no longer available.");
-      }
-
-      editionId = database.prepare(`
-        INSERT INTO catalog_edition (isbn, title, author, publisher, edition_label, publication_year)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(book.isbn || null, book.title, book.author, book.publisher, book.editionLabel,
-        book.publicationYear ? Number(book.publicationYear) : null).lastInsertRowid;
-      const linkDepartment = database.prepare(
-        "INSERT INTO catalog_edition_department (edition_id, department_id) VALUES (?, ?)",
-      );
-      for (const id of departments) linkDepartment.run(editionId, id);
+      assertDepartments(database, departments);
+      editionId = insertEdition(database, book, departments);
     }
 
-    const insertCopy = database.prepare(`
-      INSERT INTO catalog_copy (edition_id, accession, shelf, condition, added_by, added_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-    const now = Date.now();
-    for (const copy of copies) {
-      insertCopy.run(editionId, copy.accession, copy.shelf, copy.condition, actorId, now);
-    }
+    insertCopies(database, actorId, editionId, copies);
     database.exec("COMMIT");
   } catch (error) {
     database.exec("ROLLBACK");

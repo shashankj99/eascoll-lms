@@ -7,8 +7,9 @@ import { normalizeIsbn } from "@/lib/catalog/isbn";
 import {
   addIntake, findEdition, insertDepartment, IntakeConflict, reserveLookup,
 } from "@/lib/catalog/store";
-import { catalogPath, copyConditions, isAccessionNumber, maxCopies, maxDepartments, type LookupResult } from "@/lib/catalog/types";
+import { catalogPath, maxCopies, maxDepartments, type LookupResult } from "@/lib/catalog/types";
 import { requirePermission } from "@/lib/session";
+import { normalizeBook, validCopy } from "@/lib/catalog/validation";
 
 function formText(value: FormDataEntryValue | null) {
   return typeof value === "string" ? value.trim() : "";
@@ -68,10 +69,7 @@ export async function saveIntake(_previous: string, data: FormData) {
   const copies = accessions.map((accession, index) => ({
     accession, shelf: shelves[index], condition: conditions[index],
   }));
-  if (copies.some(({ accession, shelf, condition }) =>
-    !isAccessionNumber(accession) || !shelf || shelf.length > 80 ||
-    !copyConditions.some((option) => option === condition),
-  )) {
+  if (copies.some((copy) => !validCopy(copy))) {
     return "Give each copy a valid accession number, shelf and condition.";
   }
   if (new Set(accessions.map((accession) => accession.toUpperCase())).size !== accessions.length) {
@@ -79,7 +77,7 @@ export async function saveIntake(_previous: string, data: FormData) {
   }
 
   const editionId = positiveId(data.get("editionId"));
-  const book = {
+  let book = {
     isbn: formText(data.get("isbn")),
     title: formText(data.get("title")),
     author: formText(data.get("author")),
@@ -91,18 +89,11 @@ export async function saveIntake(_previous: string, data: FormData) {
 
   if (data.has("editionId") && !editionId) return "Choose an existing edition from the catalog.";
   if (!editionId) {
-    if (!book.title || book.title.length > 240 || book.author.length > 200 ||
-      book.publisher.length > 160 || book.editionLabel.length > 80) {
-      return "Enter a title and keep the edition details within the displayed limits.";
-    }
-    if (book.isbn) {
-      const normalized = book.isbn.length <= 32 ? normalizeIsbn(book.isbn) : null;
-      if (!normalized) return "Enter a valid ISBN or leave it blank.";
-      book.isbn = normalized;
-    }
-    if (book.publicationYear && (!/^\d{1,4}$/.test(book.publicationYear) ||
-      Number(book.publicationYear) < 1 || Number(book.publicationYear) > new Date().getFullYear() + 1)) {
-      return "Enter a valid publication year.";
+    try {
+      book = normalizeBook(book);
+    } catch (error) {
+      if (error instanceof Error) return error.message;
+      throw error;
     }
     if (departmentIds.length > maxDepartments || departmentIds.some((id) => id === null)) {
       return "Select up to 30 departments from the list.";

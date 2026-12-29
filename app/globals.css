@@ -344,3 +344,14 @@ a { color: inherit; }
 .report-table th { background: var(--canvas); color: var(--ink); }
 .report-table td { border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .report-money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.editorial-form { max-width: 50rem; }
+.editorial-form > .button { justify-self: start; }
+.catalog-record-actions { display: grid; gap: .25rem; }
+.inventory-copy-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.5fr); }
+.inventory-copy-list li > div { display: grid; }
+.copy-state-editor summary { padding-block: .5rem; color: var(--brand-700); }
+
+@media (max-width: 767px) {
+  .inventory-copy-list li { grid-template-columns: 1fr; }
+}
