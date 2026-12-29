@@ -1,6 +1,7 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { getAuthServices } from "../session";
+import { enqueueHoldReady } from "../notifications/outbox";
 import { addCalendarDays, currentCollegeDate } from "./date";
 import { requireEligibleRequestMember, requestMember } from "./request-member";
 import { CirculationConflict, transact } from "./transaction";
@@ -69,10 +70,12 @@ export function readyHold(actorId: string, id: number) {
     `).get(hold.edition_id);
     if (typeof copy?.id !== "number") throw new CirculationConflict("No copy is available to prepare for pickup.");
 
+    const pickupUntil = addCalendarDays(today, pickupDays);
     db.prepare(`
       UPDATE circulation_hold SET status = 'ready', copy_id = ?, ready_at = ?, ready_by = ?, pickup_until = ?
       WHERE id = ?
-    `).run(copy.id, now, actorId, addCalendarDays(today, pickupDays), id);
+    `).run(copy.id, now, actorId, pickupUntil, id);
+    enqueueHoldReady(db, id, pickupUntil, now);
   });
 }
 

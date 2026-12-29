@@ -67,3 +67,18 @@ Run `npm run db:migrate` after updating the app. Teachers and students with link
 Library Admins manage both queues in **Library operations → Requests**. Approving a renewal extends the original due date by the loan period snapshotted at checkout. Older loans without a policy snapshot use the current period for their borrower type. A loan can be renewed once, while current, and only when another borrower has no active hold on the edition.
 
 Holds are processed oldest first per edition. Marking a hold ready assigns the first available copy by accession and reserves it through the third following Kathmandu calendar day. Checkout of that copy to the intended borrower completes the hold. A canceled or expired hold releases its copy.
+
+## Gmail email worker
+
+Run `npm run db:migrate` before starting the worker. Run `npm run email:worker` as a separate supervised process on the same host as Next.js, using the same `SQLITE_PATH` and `BETTER_AUTH_URL`. The worker polls every 30 seconds and sends through `smtp.gmail.com` on port 465 with TLS.
+
+Configure the dedicated Gmail account on the worker. Put these values in a protected environment or local `.env.local`.
+
+- `GMAIL_SMTP_USER` is the sender email address.
+- For OAuth, set `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, and `GMAIL_OAUTH_REFRESH_TOKEN` for that sender. Gmail SMTP uses the `https://mail.google.com/` scope.
+- If the account supports Google app passwords, set `GMAIL_SMTP_APP_PASSWORD` instead. Use an app password for the dedicated sender.
+- `GMAIL_DAILY_LIMIT` optionally sets an application-side limit for accepted emails in a rolling 24-hour window. It defaults to 100. Set it within the actual account's sending quota.
+
+The worker schedules one reminder per due date starting two Kathmandu calendar days before it, and one overdue notice per due date after it passes. It also sends pickup notices for ready holds. The recipient is the borrower's linked, active sign-in account. Returns, renewal changes, and expired or canceled pickups invalidate stale notices. Transient SMTP failures retry with increasing delays, up to five attempts. **Library operations → Email notifications** shows queued, accepted, failed and skipped emails without recipient addresses.
+
+`npm run email:worker -- --once` runs a single scheduling and delivery cycle. It can send real messages when pointed at the live database. A crash after SMTP acceptance and before SQLite records success can result in a repeat delivery.

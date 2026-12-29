@@ -21,6 +21,7 @@ async function LibraryContent({ searchParams }: PageProps<"/workspace/library">)
         <h1>Library operations</h1>
         <div className="catalog-actions">
           <Link prefetch={false} href={staffRequestsPath} className="button button-secondary">Requests</Link>
+          <Link prefetch={false} href={circulationPath + "/notifications"} className="button button-secondary">Email notifications</Link>
           <Link prefetch={false} href={circulationPath + "/members"} className="button button-secondary">Borrowers</Link>
           <Link prefetch={false} href={loanSettingsPath} className="button button-secondary">Loan settings</Link>
           <Link prefetch={false} href={overdueFinesPath} className="button button-secondary">Overdue fines</Link>
