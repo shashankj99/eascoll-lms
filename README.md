@@ -82,3 +82,9 @@ Configure the dedicated Gmail account on the worker. Put these values in a prote
 The worker schedules one reminder per due date starting two Kathmandu calendar days before it, and one overdue notice per due date after it passes. It also sends pickup notices for ready holds. The recipient is the borrower's linked, active sign-in account. Returns, renewal changes, and expired or canceled pickups invalidate stale notices. Transient SMTP failures retry with increasing delays, up to five attempts. **Library operations → Email notifications** shows queued, accepted, failed and skipped emails without recipient addresses.
 
 `npm run email:worker -- --once` runs a single scheduling and delivery cycle. It can send real messages when pointed at the live database. A crash after SMTP acceptance and before SQLite records success can result in a repeat delivery.
+
+## Reports and CSV exports
+
+Run `npm run db:migrate` after updating the app. Open **Library operations → Reports** as a Library Admin or Application Admin. Circulation covers checkouts, returns, and approved renewals in the selected Kathmandu date range. Inventory shows current copy states per department. An edition assigned to several departments counts in each department and once in the summary. Overdue loans and assessed fine balances reflect the current data.
+
+**Export CSV** downloads up to 5,000 matching rows across all pages. The export uses the selected report and filters. Fine amounts are in NPR. Larger exports require narrower filters. Successful exports record the staff account, filters, row count, and time.

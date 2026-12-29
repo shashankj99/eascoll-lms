@@ -2,7 +2,7 @@ import nodemailer from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import { isDeliveryAddress, type LibraryEmail } from "./message.ts";
 
-export function gmailOptions(env: NodeJS.ProcessEnv): SMTPTransport.Options {
+export function gmailOptions(env: Readonly<Record<string, string | undefined>>): SMTPTransport.Options {
   const user = env.GMAIL_SMTP_USER?.trim() ?? "";
   if (!isDeliveryAddress(user)) throw new Error("Set GMAIL_SMTP_USER to the dedicated Gmail sender address.");
 

@@ -10,6 +10,7 @@ import { openDatabase } from "../lib/database.ts";
 import { migrateCatalog } from "../lib/catalog/schema.ts";
 import { migrateCirculation } from "../lib/circulation/schema.ts";
 import { migrateNotifications } from "../lib/notifications/schema.ts";
+import { migrateReports } from "../lib/reports/schema.ts";
 import { isRole } from "../lib/permissions.ts";
 
 async function readPassword() {
@@ -76,6 +77,7 @@ async function main() {
       migrateCatalog(database);
       migrateCirculation(database);
       migrateNotifications(database);
+      migrateReports(database);
       console.log("Database schema is ready.");
       return;
     }

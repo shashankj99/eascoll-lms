@@ -334,3 +334,13 @@ a { color: inherit; }
 .request-controls details { flex: 1 1 15rem; max-width: 28rem; }
 .request-controls summary { min-height: 44px; padding-block: .625rem; color: var(--brand-700); font-weight: 650; }
 .request-card .button-primary { margin-top: 0; }
+
+.report-tabs { flex-wrap: wrap; max-width: 100%; }
+.report-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; }
+.report-filters > button { justify-self: start; }
+.report-table-wrap { display: block; overflow-x: auto; }
+.report-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .875rem; }
+.report-table th, .report-table td { padding: .75rem .875rem; vertical-align: top; }
+.report-table th { background: var(--canvas); color: var(--ink); }
+.report-table td { border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.report-money { font-variant-numeric: tabular-nums; white-space: nowrap; }
